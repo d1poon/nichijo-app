@@ -1,5 +1,6 @@
 import type { DailyReport } from "@/types/report";
 import { generateMarkdown } from "@/lib/markdown";
+import { isValidDateString } from "@/lib/validation";
 
 /**
  * BOM（U+FEFF）を除去して環境変数を取得する。
@@ -25,6 +26,13 @@ export async function saveReportToGitHub(report: DailyReport): Promise<void> {
     throw new Error(
       "環境変数が不足しています（GITHUB_TOKEN / GITHUB_OWNER / GITHUB_REPO）"
     );
+  }
+
+  // パスを組み立てる直前にもう一度検証する。
+  // report.date をそのまま埋め込むと `../../CLAUDE` のような値で
+  // vault リポジトリの任意のファイルを上書きできてしまう。
+  if (!isValidDateString(report.date)) {
+    throw new Error("INVALID_DATE");
   }
 
   const filePath = `${vaultPath}/${report.date}.md`;
@@ -64,7 +72,10 @@ export async function saveReportToGitHub(report: DailyReport): Promise<void> {
   });
 
   if (!res.ok) {
-    const err = await res.json();
-    throw new Error(`GitHub API エラー: ${JSON.stringify(err)}`);
+    // レスポンス本文には owner / repo / パスが含まれるため、
+    // クライアントには返さずサーバログにだけ出す
+    const err = await res.text();
+    console.error("[github] save failed:", res.status, err);
+    throw new Error("GITHUB_SAVE_FAILED");
   }
 }

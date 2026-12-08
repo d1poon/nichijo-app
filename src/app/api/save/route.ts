@@ -1,14 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { saveReportToGitHub } from "@/lib/github";
+import { isValidDateString, isValidTimeString } from "@/lib/validation";
 import type { DailyReport } from "@/types/report";
 
 export async function POST(request: NextRequest) {
   try {
     const report = (await request.json()) as DailyReport;
 
-    if (!report.date || !report.startTime || !report.endTime) {
+    // date は GitHub のファイルパスに埋め込まれるため、形式を厳格に検証する
+    if (!isValidDateString(report.date)) {
       return NextResponse.json(
-        { error: "日付・勤務時間は必須です" },
+        { error: "日付の形式が不正です（YYYY-MM-DD）" },
+        { status: 400 }
+      );
+    }
+    if (
+      !isValidTimeString(report.startTime) ||
+      !isValidTimeString(report.endTime)
+    ) {
+      return NextResponse.json(
+        { error: "勤務時間の形式が不正です（HH:MM）" },
         { status: 400 }
       );
     }
@@ -27,9 +38,11 @@ export async function POST(request: NextRequest) {
     await saveReportToGitHub(report);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "不明なエラーが発生しました";
-    console.error("[/api/save]", message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    // 例外の中身（GitHub API レスポンス等）はクライアントに返さず、ログにだけ出す
+    console.error("[/api/save]", error);
+    return NextResponse.json(
+      { error: "保存に失敗しました。もう一度お試しください。" },
+      { status: 500 }
+    );
   }
 }
